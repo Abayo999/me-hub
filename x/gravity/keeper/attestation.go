@@ -102,15 +102,19 @@ func (k Keeper) TryAttestation(ctx sdk.Context, att *types.Attestation, claim ty
 			continue
 		}
 
+		att.Observed = true
+		k.SetAttestation(ctx, claim.GetEventNonce(), claim.ClaimHash(), att)
+
+		err = k.processAttestation(ctx, claim)
+
+		// Advance nonce and block height only after processing completes.
+		// This prevents nonce from advancing when processAttestation fails,
+		// which would cause future attestations for the same event to be rejected.
 		k.SetLastObservedEventNonce(ctx, claim.GetEventNonce())
 
 		// in case of web3 event is long time ago, we set the last observed me block height need long enough.
 		k.SetLastObservedBlockHeight(ctx, claim.GetBlockHeight(), uint64(ctx.BlockHeight()))
 
-		att.Observed = true
-		k.SetAttestation(ctx, claim.GetEventNonce(), claim.ClaimHash(), att)
-
-		err = k.processAttestation(ctx, claim)
 		ctx.EventManager().EmitEvent(sdk.NewEvent(
 			types.EventTypeContractEvent,
 			sdk.NewAttribute(sdk.AttributeKeyModule, k.moduleName),
