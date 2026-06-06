@@ -1,6 +1,8 @@
 package keeper_test
 
 import (
+	"strings"
+
 	abci "github.com/cometbft/cometbft/abci/types"
 	tmproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	"github.com/openmetaearth/me-hub/app/apptesting"
@@ -10,7 +12,6 @@ import (
 	"github.com/openmetaearth/me-hub/x/wmint"
 	wmintTypes "github.com/openmetaearth/me-hub/x/wmint/types"
 	wstakingtypes "github.com/openmetaearth/me-hub/x/wstaking/types"
-	"strings"
 )
 
 func (s *KeeperTestSuite) TestProtocol() {
@@ -31,7 +32,35 @@ func (s *KeeperTestSuite) TestProtocol() {
 	s.Require().Equal(res.Protocol.Service.Description, "The KYC verifiable credential issuer based The DID(Decentralized Identity).")
 	s.Require().Equal(len(res.Protocol.Service.Issuers), len(genesis.Issuers))
 	s.Require().Equal(res.Protocol.Service.Status, didtypes.SERVICE_STATUS_ACTIVE)
-	s.Require().Equal(len(res.Protocol.Regions), 0)
+	s.Require().Len(res.Protocol.Regions, 3)
+
+	regionsByID := make(map[string]string, len(res.Protocol.Regions))
+	for _, region := range res.Protocol.Regions {
+		s.Require().NotEmpty(region.Id)
+		s.Require().NotEmpty(region.Name)
+		regionsByID[region.Id] = region.Name
+	}
+
+	s.Require().Equal(wstakingtypes.ExperienceRegionName, regionsByID[strings.ToLower(wstakingtypes.ExperienceRegionName)])
+	s.Require().Equal("USA", regionsByID["usa"])
+	s.Require().Equal(wstakingtypes.MeEarthRegionName, regionsByID[strings.ToLower(wstakingtypes.MeEarthRegionName)])
+}
+
+func (s *KeeperTestSuite) TestSetProtocolUpdatesService() {
+	s.SetupTest()
+
+	svc := didtypes.Service{
+		Sid:         types.ModuleName,
+		Name:        "updated-kyc",
+		Description: "updated service",
+		Status:      didtypes.SERVICE_STATUS_ACTIVE,
+	}
+	s.Keeper().SetProtocol(s.Ctx, svc)
+
+	proto, found := s.Keeper().GetProtocol(s.Ctx)
+	s.Require().True(found)
+	s.Require().Equal(svc, proto.Service)
+	s.Require().Len(proto.Regions, 3)
 }
 
 func (s *KeeperTestSuite) TestDID() {
