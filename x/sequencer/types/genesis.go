@@ -5,8 +5,9 @@ import fmt "fmt"
 // DefaultGenesis returns the default Capability genesis state
 func DefaultGenesis() *GenesisState {
 	return &GenesisState{
-		SequencerList: []Sequencer{},
-		Params:        DefaultParams(),
+		SequencerList:       []Sequencer{},
+		ReplaceProposerList: []MsgStoreReplaceProposer{},
+		Params:              DefaultParams(),
 	}
 }
 
@@ -44,6 +45,18 @@ func (gs GenesisState) Validate() error {
 				)
 			}
 		}
+	}
+
+	replaceProposerIndexMap := make(map[string]struct{})
+	for _, elem := range gs.ReplaceProposerList {
+		index := elem.ReplaceProposer.RollappId
+		if index == "" {
+			return fmt.Errorf("empty index for replaceProposer")
+		}
+		if _, ok := replaceProposerIndexMap[index]; ok {
+			return fmt.Errorf("duplicated index for replaceProposer")
+		}
+		replaceProposerIndexMap[index] = struct{}{}
 	}
 
 	// FIXME: validate single PROPOSER per rollapp

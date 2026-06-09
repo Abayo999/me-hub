@@ -89,6 +89,39 @@ func TestGenesisState_Validate(t *testing.T) {
 			},
 			valid: true,
 		},
+		{
+			desc: "duplicated replaceProposer",
+			genState: &types.GenesisState{
+				Params:        params,
+				SequencerList: []types.Sequencer{},
+				ReplaceProposerList: []types.MsgStoreReplaceProposer{
+					{
+						ReplaceProposer: types.MsgRepalceProposer{
+							RollappId: "rollapp_1234-1",
+						},
+					},
+					{
+						ReplaceProposer: types.MsgRepalceProposer{
+							RollappId: "rollapp_1234-1",
+						},
+					},
+				},
+			},
+			valid: false,
+		},
+		{
+			desc: "empty replaceProposer rollapp id",
+			genState: &types.GenesisState{
+				Params:        params,
+				SequencerList: []types.Sequencer{},
+				ReplaceProposerList: []types.MsgStoreReplaceProposer{
+					{
+						ReplaceProposer: types.MsgRepalceProposer{},
+					},
+				},
+			},
+			valid: false,
+		},
 	} {
 		t.Run(tc.desc, func(t *testing.T) {
 			err := tc.genState.Validate()
