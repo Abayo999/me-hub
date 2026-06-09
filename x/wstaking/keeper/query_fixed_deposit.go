@@ -92,8 +92,21 @@ func (k Keeper) FixedDepositByRegion(goCtx context.Context, req *types.QueryFixe
 func (k Keeper) queryFixedDepositByRegionRecursively(ctx sdk.Context, req *types.QueryFixedDepositByRegionRequest, accumulated []types.FixedDeposit) ([]types.FixedDeposit, *query.PageResponse, error) {
 	store := prefix.NewStore(ctx.KVStore(k.storeKey), types.KeyPrefix(types.FixedDepositKey))
 	fixedDeposits := make([]types.FixedDeposit, 0)
+	pageReq := req.Pagination
+	if pageReq == nil {
+		pageReq = &query.PageRequest{}
+	}
+	limit := pageReq.Limit
+	if limit == 0 {
+		limit = query.DefaultLimit
+	}
+	maxInt := uint64(^uint(0) >> 1)
+	if limit > maxInt {
+		return nil, nil, status.Error(codes.InvalidArgument, "pagination limit too large")
+	}
+	limitInt := int(limit)
 
-	pageRes, err := query.Paginate(store, req.Pagination, func(key []byte, value []byte) error {
+	pageRes, err := query.Paginate(store, pageReq, func(key []byte, value []byte) error {
 		var fd types.FixedDeposit
 		if err := k.cdc.Unmarshal(value, &fd); err != nil {
 			return err
@@ -126,10 +139,16 @@ func (k Keeper) queryFixedDepositByRegionRecursively(ctx sdk.Context, req *types
 	}
 
 	accumulated = append(accumulated, fixedDeposits...)
+	if len(accumulated) > limitInt {
+		accumulated = accumulated[:limitInt]
+	}
 
-	if len(accumulated) < int(req.Pagination.Limit) && pageRes.NextKey != nil {
-		req.Pagination.Key = pageRes.NextKey
-		return k.queryFixedDepositByRegionRecursively(ctx, req, accumulated)
+	if len(accumulated) < limitInt && pageRes.NextKey != nil {
+		nextReq := *req
+		nextPageReq := *pageReq
+		nextPageReq.Key = pageRes.NextKey
+		nextReq.Pagination = &nextPageReq
+		return k.queryFixedDepositByRegionRecursively(ctx, &nextReq, accumulated)
 	}
 
 	return accumulated, pageRes, nil
