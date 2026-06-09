@@ -2,8 +2,10 @@ package keeper
 
 import (
 	"encoding/json"
-	sdk "github.com/cosmos/cosmos-sdk/types"
+	"math"
 	"sort"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/openmetaearth/me-hub/x/gravity/types"
 )
@@ -69,10 +71,12 @@ func InitGenesis(ctx sdk.Context, k Keeper, state *types.GenesisState) {
 
 	for i := 0; i < len(state.Batches); i++ {
 		batch := state.Batches[i]
+		batch.Transactions = nonNilOutgoingTransfers(batch.Transactions)
 		if err := k.StoreBatch(ctx, &batch); err != nil {
 			panic(err)
 		}
 	}
+	k.restoreOutgoingAutoIncrementCounters(ctx, state)
 
 	// reset attestations in state
 	for i := 0; i < len(state.Attestations); i++ {
@@ -110,6 +114,55 @@ func InitGenesis(ctx sdk.Context, k Keeper, state *types.GenesisState) {
 				k.SetLastEventBlockHeightByRelayer(ctx, relayer, claim.GetBlockHeight())
 			}
 		}
+	}
+}
+
+func nonNilOutgoingTransfers(transfers []*types.OutgoingTransferTx) []*types.OutgoingTransferTx {
+	for _, transfer := range transfers {
+		if transfer == nil {
+			filtered := make([]*types.OutgoingTransferTx, 0, len(transfers))
+			for _, candidate := range transfers {
+				if candidate != nil {
+					filtered = append(filtered, candidate)
+				}
+			}
+			return filtered
+		}
+	}
+	return transfers
+}
+
+func (k Keeper) restoreOutgoingAutoIncrementCounters(ctx sdk.Context, state *types.GenesisState) {
+	maxTxID := uint64(0)
+	for _, transfer := range state.UnbatchedTransfers {
+		if transfer.Id > maxTxID {
+			maxTxID = transfer.Id
+		}
+	}
+
+	maxBatchNonce := uint64(0)
+	for _, batch := range state.Batches {
+		if batch.BatchNonce > maxBatchNonce {
+			maxBatchNonce = batch.BatchNonce
+		}
+		for _, transfer := range batch.Transactions {
+			if transfer != nil && transfer.Id > maxTxID {
+				maxTxID = transfer.Id
+			}
+		}
+	}
+
+	if maxTxID > 0 {
+		if maxTxID == math.MaxUint64 {
+			panic("outgoing transfer tx id counter overflow")
+		}
+		k.SetNextAutoIncrementID(ctx, types.KeyLastTxPoolID, maxTxID+1)
+	}
+	if maxBatchNonce > 0 {
+		if maxBatchNonce == math.MaxUint64 {
+			panic("outgoing batch nonce counter overflow")
+		}
+		k.SetNextAutoIncrementID(ctx, types.KeyLastOutgoingBatchID, maxBatchNonce+1)
 	}
 }
 
