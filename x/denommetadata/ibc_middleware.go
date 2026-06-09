@@ -91,14 +91,27 @@ func (im IBCModule) OnRecvPacket(
 	dm.Base = ibcDenom
 	dm.DenomUnits[0].Denom = dm.Base
 
-	if err = im.keeper.CreateDenomMetadata(ctx, *dm); err != nil {
-		if errorsmod.IsOf(err, gerrc.ErrAlreadyExists) {
-			return im.IBCModule.OnRecvPacket(ctx, packet, relayer)
-		}
-		return channeltypes.NewErrorAcknowledgement(err)
+	// Keep the downstream receive and metadata persistence atomic: either both
+	// writes are committed, or neither write reaches the parent context.
+	cacheCtx, writeCache := ctx.CacheContext()
+	ack := im.IBCModule.OnRecvPacket(cacheCtx, packet, relayer)
+	if ack == nil {
+		return channeltypes.NewErrorAcknowledgement(errorsmod.Wrap(gerrc.ErrInternal, "downstream acknowledgement is nil"))
+	}
+	if !ack.Success() {
+		return ack
 	}
 
-	return im.IBCModule.OnRecvPacket(ctx, packet, relayer)
+	if err = im.keeper.CreateDenomMetadata(cacheCtx, *dm); err != nil {
+		if errorsmod.IsOf(err, gerrc.ErrAlreadyExists) {
+			writeCache()
+			return ack
+		}
+		return channeltypes.NewErrorAcknowledgement(errorsmod.Wrapf(err, "create denom metadata for denom %s", dm.Base))
+	}
+
+	writeCache()
+	return ack
 }
 
 // OnAcknowledgementPacket adds the token metadata to the rollapp if it doesn't exist
