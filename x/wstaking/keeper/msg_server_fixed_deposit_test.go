@@ -1,6 +1,10 @@
 package keeper_test
 
 import (
+	stdmath "math"
+	"strings"
+	"time"
+
 	abci "github.com/cometbft/cometbft/abci/types"
 	tmproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -11,9 +15,11 @@ import (
 	"github.com/openmetaearth/me-hub/x/wmint"
 	wmintTypes "github.com/openmetaearth/me-hub/x/wmint/types"
 	"github.com/openmetaearth/me-hub/x/wstaking/types"
-	"strings"
-	"time"
 )
+
+func overflowingFixedDepositTerm() int64 {
+	return int64(stdmath.MaxInt64/int64(24*time.Hour)) + 1
+}
 
 func (s *KeeperTestSuite) TestFixedDeposit() {
 	s.SetupTest()
@@ -47,6 +53,8 @@ func (s *KeeperTestSuite) TestFixedDeposit() {
 	})
 	s.Require().NoError(err)
 
+	overflowingTerm := overflowingFixedDepositTerm()
+
 	tests := []struct {
 		name      string
 		account   string
@@ -58,7 +66,7 @@ func (s *KeeperTestSuite) TestFixedDeposit() {
 			name:      "invalid term",
 			account:   s.Dao.GlobalDao,
 			term:      0,
-			principal: sdk.NewCoin(params.BaseDenom, sdk.NewInt(1)),
+			principal: amount[0],
 			expErr:    types.ErrDoFixedDeposit,
 		}, {
 			name:      "invalid principal",
@@ -84,6 +92,12 @@ func (s *KeeperTestSuite) TestFixedDeposit() {
 			term:      1,
 			principal: amount[0],
 			expErr:    nil,
+		}, {
+			name:      "overflowing term",
+			account:   s.Dao.GlobalDao,
+			term:      overflowingTerm,
+			principal: amount[0],
+			expErr:    types.ErrDoFixedDeposit,
 		},
 	}
 	for _, test := range tests {

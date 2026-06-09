@@ -1,9 +1,10 @@
 package keeper_test
 
 import (
+	"strings"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/openmetaearth/me-hub/x/wstaking/types"
-	"strings"
 )
 
 func (s *KeeperTestSuite) TestNewFixedDepositCfg() {
@@ -16,6 +17,8 @@ func (s *KeeperTestSuite) TestNewFixedDepositCfg() {
 	}
 	_, err := s.msgServer.NewRegion(s.Ctx, &newRegion)
 	s.Require().NoError(err)
+
+	overflowingTerm := overflowingFixedDepositTerm()
 
 	tests := []struct {
 		name     string
@@ -44,6 +47,13 @@ func (s *KeeperTestSuite) TestNewFixedDepositCfg() {
 			creator:  s.Dao.GlobalDao,
 			regionId: strings.ToLower(types.MeEarthRegionName),
 			term:     0,
+			rate:     sdk.MustNewDecFromStr("0.1"),
+			expErr:   types.ErrAddFixedDepositConfig,
+		}, {
+			name:     "overflowing term",
+			creator:  s.Dao.GlobalDao,
+			regionId: strings.ToLower(types.MeEarthRegionName),
+			term:     overflowingTerm,
 			rate:     sdk.MustNewDecFromStr("0.1"),
 			expErr:   types.ErrAddFixedDepositConfig,
 		}, {
