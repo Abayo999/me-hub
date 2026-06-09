@@ -1,9 +1,10 @@
 package keeper_test
 
 import (
+	"strings"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/openmetaearth/me-hub/x/wstaking/types"
-	"strings"
 )
 
 func (s *KeeperTestSuite) TestNewFixedDepositCfg() {
@@ -47,33 +48,33 @@ func (s *KeeperTestSuite) TestNewFixedDepositCfg() {
 			rate:     sdk.MustNewDecFromStr("0.1"),
 			expErr:   types.ErrAddFixedDepositConfig,
 		}, {
-			name:     "invalid rate (zero)",
+			name:     "zero rate",
 			creator:  s.Dao.GlobalDao,
 			regionId: strings.ToLower(types.MeEarthRegionName),
 			term:     1,
 			rate:     sdk.MustNewDecFromStr("0"),
-			expErr:   types.ErrAddFixedDepositConfig,
+			expErr:   types.ErrFixedDepositConfigRateInvalid,
 		}, {
-			name:     "invalid rate (negative)",
+			name:     "negative rate",
 			creator:  s.Dao.GlobalDao,
 			regionId: strings.ToLower(types.MeEarthRegionName),
 			term:     1,
 			rate:     sdk.MustNewDecFromStr("-0.1"),
-			expErr:   types.ErrAddFixedDepositConfig,
+			expErr:   types.ErrFixedDepositConfigRateInvalid,
 		}, {
-			name:     "invalid rate (too small)",
+			name:     "too small rate",
 			creator:  s.Dao.GlobalDao,
 			regionId: strings.ToLower(types.MeEarthRegionName),
 			term:     1,
 			rate:     sdk.MustNewDecFromStr("0.00009"),
-			expErr:   types.ErrAddFixedDepositConfig,
+			expErr:   types.ErrFixedDepositConfigRateInvalid,
 		}, {
-			name:     "invalid rate (too large)",
+			name:     "too large rate",
 			creator:  s.Dao.GlobalDao,
 			regionId: strings.ToLower(types.MeEarthRegionName),
 			term:     1,
 			rate:     sdk.MustNewDecFromStr("10000.0001"),
-			expErr:   types.ErrAddFixedDepositConfig,
+			expErr:   types.ErrFixedDepositConfigRateInvalid,
 		}, {
 			name:     "No error",
 			creator:  s.Dao.GlobalDao,
@@ -127,24 +128,29 @@ func (s *KeeperTestSuite) TestSetFixedDepositCfgRateRejectsInvalidRates() {
 	s.Require().NoError(err)
 
 	testCases := []struct {
-		name string
-		rate sdk.Dec
+		name    string
+		rate    sdk.Dec
+		errText string
 	}{
 		{
-			name: "negative rate",
-			rate: sdk.MustNewDecFromStr("-0.1"),
+			name:    "negative rate",
+			rate:    sdk.MustNewDecFromStr("-0.1"),
+			errText: "rate must be > 0",
 		},
 		{
-			name: "zero rate",
-			rate: sdk.ZeroDec(),
+			name:    "zero rate",
+			rate:    sdk.ZeroDec(),
+			errText: "rate must be > 0",
 		},
 		{
-			name: "too small rate",
-			rate: sdk.MustNewDecFromStr("0.00009"),
+			name:    "too small rate",
+			rate:    sdk.MustNewDecFromStr("0.00009"),
+			errText: "out of range",
 		},
 		{
-			name: "too large rate",
-			rate: sdk.MustNewDecFromStr("10000.0001"),
+			name:    "too large rate",
+			rate:    sdk.MustNewDecFromStr("10000.0001"),
+			errText: "out of range",
 		},
 	}
 
@@ -157,7 +163,16 @@ func (s *KeeperTestSuite) TestSetFixedDepositCfgRateRejectsInvalidRates() {
 				Rate:     tc.rate,
 			})
 			s.Require().Error(err)
-			s.Require().ErrorIs(err, types.ErrSetFixedDepositConfigRate)
+			s.Require().ErrorIs(err, types.ErrFixedDepositConfigRateInvalid)
+			s.Require().Contains(err.Error(), "set fixed deposit config rate error")
+			s.Require().Contains(err.Error(), tc.errText)
+
+			cfg, err := s.queryClient.FixedDepositCfgByTerm(s.Ctx, &types.QueryFixedDepositCfgByTermRequest{
+				RegionId: strings.ToLower(types.MeEarthRegionName),
+				Term:     1,
+			})
+			s.Require().NoError(err)
+			s.Require().True(cfg.FixedDepositCfg.Rate.Equal(sdk.MustNewDecFromStr("0.1")))
 		})
 	}
 }
