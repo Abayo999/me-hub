@@ -2,6 +2,7 @@ package keeper
 
 import (
 	"context"
+
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	sdkerrors "github.com/cosmos/cosmos-sdk/types/errors"
 	"github.com/openmetaearth/me-hub/x/wnft/types"
@@ -46,9 +47,22 @@ func (k Keeper) ClassAddress(goCtx context.Context, r *types.QueryClassAddressRe
 }
 
 func (k Keeper) NftFilter(goCtx context.Context, r *types.QueryNftFilterRequest) (*types.QueryNftFilterResponse, error) {
+	if r == nil {
+		return nil, sdkerrors.ErrInvalidRequest.Wrap("empty request")
+	}
+
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	var list []*types.NftList
+
+	var owner sdk.AccAddress
+	if r.Owner != "" {
+		var err error
+		owner, err = sdk.AccAddressFromBech32(r.Owner)
+		if err != nil {
+			return nil, sdkerrors.ErrInvalidAddress.Wrapf("invalid owner address %q: %v", r.Owner, err)
+		}
+	}
 
 	// determine query type based on request parameters
 	if r.TokenId != "" && r.ClassId != "" && r.Owner == "" {
@@ -82,9 +96,8 @@ func (k Keeper) NftFilter(goCtx context.Context, r *types.QueryNftFilterRequest)
 		if !has {
 			return nil, nil
 		}
-		address, _ := sdk.AccAddressFromBech32(r.Owner)
 
-		nftInfos := k.GetNFTsOfClassByOwner(ctx, r.ClassId, address)
+		nftInfos := k.GetNFTsOfClassByOwner(ctx, r.ClassId, owner)
 		for _, nftInfo := range nftInfos {
 			list = append(list, &types.NftList{
 				ClassId: nftInfo.ClassId,
@@ -101,15 +114,14 @@ func (k Keeper) NftFilter(goCtx context.Context, r *types.QueryNftFilterRequest)
 	} else if r.Owner != "" && r.TokenId == "" && r.ClassId == "" {
 		// query the nft information held by the address
 		classes := k.GetClasses(ctx)
-		address, _ := sdk.AccAddressFromBech32(r.Owner)
 		for _, class := range classes {
-			nftInfos := k.GetNFTsOfClassByOwner(ctx, class.Id, address)
+			nftInfos := k.GetNFTsOfClassByOwner(ctx, class.Id, owner)
 			for _, nftInfo := range nftInfos {
-				owner := k.GetOwner(ctx, nftInfo.ClassId, nftInfo.Id)
+				nftOwner := k.GetOwner(ctx, nftInfo.ClassId, nftInfo.Id)
 				list = append(list, &types.NftList{
 					ClassId: nftInfo.ClassId,
 					TokenId: nftInfo.Id,
-					Owner:   owner.String(),
+					Owner:   nftOwner.String(),
 					Uri:     nftInfo.Uri,
 				})
 			}
@@ -120,5 +132,5 @@ func (k Keeper) NftFilter(goCtx context.Context, r *types.QueryNftFilterRequest)
 		}, nil
 
 	}
-	return nil, nil
+	return nil, sdkerrors.ErrInvalidRequest.Wrap("invalid query parameters")
 }
