@@ -27,11 +27,8 @@ func (k Keeper) BuildOutgoingTxBatch(ctx sdk.Context, contractAddress, feeReceiv
 		return nil, errorsmod.Wrapf(types.ErrInvalid, "batch timeout height %d less than 0", batchTimeout)
 	}
 
-	// if there is a more profitable batch for this token type do not create a new batch
-	if lastBatch := k.GetLastOutgoingBatchByTokenType(ctx, contractAddress); lastBatch != nil {
-		if lastBatch.BatchTimeout < projectedCurrentExternalHeight {
-			return nil, errorsmod.Wrap(types.ErrInvalid, "existing unexecuted batch, and the batch not timeout")
-		}
+	if lastBatch := k.GetLastOutgoingBatchByTokenType(ctx, contractAddress); lastBatch != nil && lastBatch.BatchTimeout >= projectedCurrentExternalHeight {
+		return nil, errorsmod.Wrap(types.ErrInvalid, "existing unexecuted batch has not timed out")
 	}
 	selectedTx, err := k.pickUnBatchedTx(ctx, contractAddress, maxElements, baseFee)
 	if err != nil {
